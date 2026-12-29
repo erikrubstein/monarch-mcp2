@@ -14,6 +14,7 @@ from monarch_mcp.groups import (
     merchants,
     receipts,
     recurring,
+    recurring_legacy,
     reports,
     tags,
     transactions,
@@ -30,6 +31,7 @@ def create_mcp() -> FastMCP:
     merchants.register(mcp)
     household.register(mcp)
     recurring.register(mcp)
+    recurring_legacy.register(mcp)
     investments.register(mcp)
     reports.register(mcp)
     goals.register(mcp)

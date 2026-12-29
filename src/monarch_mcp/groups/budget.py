@@ -19,18 +19,19 @@ from monarch_api import (
     set_budget_group_amount as api_set_budget_group_amount,
     set_budget_group_rollover as api_set_budget_group_rollover,
     set_budget_group_variability as api_set_budget_group_variability,
+    set_debt_paydown_budget_amount as api_set_debt_paydown_budget_amount,
     set_flex_budget_amount as api_set_flex_budget_amount,
     set_flex_rollover_settings as api_set_flex_rollover_settings,
 )
 
-from monarch_mcp.serialization import to_jsonable
-from monarch_mcp.session import require_session
 from monarch_mcp.schemas import (
     BudgetRolloverFrequencyValue,
     BudgetRolloverTypeValue,
     BudgetVariabilityValue,
     CategoryTypeValue,
 )
+from monarch_mcp.serialization import to_jsonable
+from monarch_mcp.session import require_session
 from monarch_mcp.tool_metadata import register_api_tool
 
 
@@ -279,7 +280,23 @@ def clear_budget(
     )
 
 
+def set_debt_paydown_budget_amount(
+    account_id: str,
+    month: str,
+    amount: float,
+    *,
+    apply_to_future: bool = False,
+    session_path: str | None = None,
+) -> bool:
+    return api_set_debt_paydown_budget_amount(
+        require_session(session_path), account_id, month, amount, apply_to_future=apply_to_future
+    )
+
+
 def register(mcp: FastMCP) -> None:
+    register_api_tool(
+        mcp, "budget", "set_debt_paydown_budget_amount", set_debt_paydown_budget_amount
+    )
     register_api_tool(mcp, "budget", "get_budget", get_budget)
     register_api_tool(mcp, "budget", "list_budget_months", list_budget_months)
     register_api_tool(mcp, "budget", "get_budget_settings", get_budget_settings)

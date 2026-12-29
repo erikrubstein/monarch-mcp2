@@ -10,6 +10,7 @@ from monarch_api import (
     download_transaction_attachment as api_download_transaction_attachment,
     get_transaction as api_get_transaction,
     get_transaction_attachment as api_get_transaction_attachment,
+    get_transaction_history as api_get_transaction_history,
     get_transaction_splits as api_get_transaction_splits,
     list_transaction_attachments as api_list_transaction_attachments,
     list_transactions as api_list_transactions,
@@ -25,14 +26,14 @@ from monarch_mcp.converters import (
     transaction_sort,
     transaction_split_drafts,
 )
-from monarch_mcp.serialization import to_jsonable
-from monarch_mcp.session import require_session
 from monarch_mcp.schemas import (
     TransactionFilterInput,
     TransactionReviewStatusValue,
     TransactionSortValue,
     TransactionSplitDraftInput,
 )
+from monarch_mcp.serialization import to_jsonable
+from monarch_mcp.session import require_session
 from monarch_mcp.tool_metadata import register_api_tool
 
 
@@ -70,6 +71,19 @@ def get_transaction(
     )
 
 
+def get_transaction_history(
+    transaction_id: str,
+    *,
+    redirect_posted: bool = True,
+    session_path: str | None = None,
+) -> Any:
+    return to_jsonable(
+        api_get_transaction_history(
+            require_session(session_path), transaction_id, redirect_posted=redirect_posted
+        )
+    )
+
+
 def create_transaction(
     *,
     account_id: str,
@@ -81,6 +95,7 @@ def create_transaction(
     owner_user_id: str | None = None,
     should_update_balance: bool | None = None,
     goal_id: str | None = None,
+    linked_to_paydown_budget: bool | None = None,
     session_path: str | None = None,
 ) -> Any:
     return to_jsonable(
@@ -95,6 +110,7 @@ def create_transaction(
             owner_user_id=owner_user_id,
             should_update_balance=should_update_balance,
             goal_id=goal_id,
+            linked_to_paydown_budget=linked_to_paydown_budget,
         )
     )
 
@@ -114,6 +130,7 @@ def update_transaction(
     owner_user_id: str | None = None,
     tag_ids: list[str] | None = None,
     goal_id: str | None = None,
+    linked_to_paydown_budget: bool | None = None,
     clear_goal: bool = False,
     session_path: str | None = None,
 ) -> Any:
@@ -133,6 +150,7 @@ def update_transaction(
             owner_user_id=owner_user_id,
             tag_ids=tag_ids,
             goal_id=goal_id,
+            linked_to_paydown_budget=linked_to_paydown_budget,
             clear_goal=clear_goal,
         )
     )
@@ -263,6 +281,7 @@ def delete_transaction_attachment(
 def register(mcp: FastMCP) -> None:
     register_api_tool(mcp, "transactions", "list_transactions", list_transactions)
     register_api_tool(mcp, "transactions", "get_transaction", get_transaction)
+    register_api_tool(mcp, "transactions", "get_transaction_history", get_transaction_history)
     register_api_tool(mcp, "transactions", "create_transaction", create_transaction)
     register_api_tool(mcp, "transactions", "update_transaction", update_transaction)
     register_api_tool(mcp, "transactions", "delete_transaction", delete_transaction)

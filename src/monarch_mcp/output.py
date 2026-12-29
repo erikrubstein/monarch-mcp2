@@ -76,7 +76,9 @@ def nested_rows(key: str, row_fn: Callable[[dict[str, Any]], dict[str, Any]]) ->
     return lambda value: [row_fn(item) for item in g(value, key, [])]
 
 
-def details(detail_fn: Callable[[dict[str, Any]], dict[str, Any]]) -> SummaryFn:
+def details(
+    detail_fn: Callable[[dict[str, Any]], dict[str, Any] | list[dict[str, Any]] | None],
+) -> SummaryFn:
     return lambda value: None if value is None else detail_fn(value)
 
 
@@ -197,6 +199,20 @@ def account_details(account: dict[str, Any]) -> dict[str, Any]:
         "name": g(account, "display_name"),
         "balance": format_money(g(account, "balance")),
         "current_balance": format_money(g(account, "current_balance")),
+        "notes": g(account, "notes"),
+        "liability": format_bool(g(account, "is_liability")),
+        **(
+            {
+                "apr": g(account, "apr"),
+                "interest_rate": g(account, "interest_rate"),
+                "minimum_payment": format_money(g(account, "minimum_payment")),
+                "planned_payment": format_money(g(account, "planned_payment")),
+                "exclude_from_debt_paydown": g(account, "exclude_from_debt_paydown"),
+                "skip_paydown_budget": g(account, "skip_paydown_budget"),
+            }
+            if g(account, "is_liability")
+            else {}
+        ),
         "type": display_name(g(account, "type")),
         "subtype": display_name(g(account, "subtype")),
         "institution": name(g(account, "institution")),
@@ -295,10 +311,24 @@ def transaction_details(transaction: dict[str, Any]) -> dict[str, Any]:
         "split": format_bool(g(transaction, "is_split")),
         "has_splits": format_bool(g(transaction, "has_splits")),
         "recurring": format_bool(g(transaction, "is_recurring")),
+        "recurring_id": g(transaction, "recurring_id"),
+        "legacy_recurring_id": path(transaction, "merchant", "recurring_id"),
+        "linked_to_paydown_budget": g(transaction, "linked_to_paydown_budget"),
         "goal": name(g(transaction, "goal")),
         "attachments": g(transaction, "attachment_count"),
         "owner": display_name(g(transaction, "owner")),
         "updated_at": g(transaction, "updated_at"),
+    }
+
+
+def transaction_change_row(change: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "timestamp": g(change, "timestamp"),
+        "actor": display_name(g(change, "user")) or g(change, "actor_type"),
+        "event": g(change, "event"),
+        "field": g(change, "field"),
+        "before": g(change, "removed_tags") or g(change, "old_value"),
+        "after": g(change, "added_tags") or g(change, "new_value"),
     }
 
 
@@ -583,6 +613,7 @@ def recurring_stream_row(stream: dict[str, Any]) -> dict[str, Any]:
         "frequency": g(stream, "frequency"),
         "type": enum_value(g(stream, "recurring_type")),
         "status": enum_value(g(stream, "status")),
+        **({"needs_review": stream["needs_review"]} if "needs_review" in stream else {}),
         "account": path(stream, "account", "display_name") or "",
         "category": path(stream, "category", "name") or "",
     }
@@ -591,21 +622,40 @@ def recurring_stream_row(stream: dict[str, Any]) -> dict[str, Any]:
 def recurring_stream_details(stream: dict[str, Any]) -> dict[str, Any]:
     return {
         **recurring_stream_row(stream),
-        "base_date": g(stream, "base_date"),
-        "day_of_month": g(stream, "day_of_month"),
+        **(
+            {
+                key: stream[key]
+                for key in (
+                    "base_date",
+                    "day_of_month",
+                    "liability_account_id",
+                    "cadence_unit",
+                    "cadence_interval",
+                    "overdue_since",
+                    "ended_at",
+                    "is_new",
+                )
+                if key in stream
+            }
+        ),
         "active": format_bool(g(stream, "is_active")),
         "approximate": format_bool(g(stream, "is_approximate")),
         "merchant": path(stream, "merchant", "name") or "",
         "merchant_id": path(stream, "merchant", "id") or "",
         "account_id": path(stream, "account", "id") or "",
         "category_id": path(stream, "category", "id") or "",
-        "liability_account_id": g(stream, "liability_account_id"),
+        **({"owner": display_name(stream["owner"])} if "owner" in stream else {}),
     }
 
 
 def recurring_occurrence_row(item: dict[str, Any]) -> dict[str, Any]:
     return {
         "recurring_id": g(item, "recurring_id"),
+        **(
+            {"scheduled_date": item["scheduled_date"], "status": g(item, "status")}
+            if "scheduled_date" in item
+            else {}
+        ),
         "date": g(item, "date"),
         "name": g(item, "name"),
         "amount": format_money(g(item, "amount")),
@@ -619,9 +669,9 @@ def recurring_occurrence_row(item: dict[str, Any]) -> dict[str, Any]:
 
 def recurring_summary_rows(summary: dict[str, Any]) -> list[dict[str, Any]]:
     return [
-        recurring_summary_row("expense", g(summary, "expense")),
-        recurring_summary_row("income", g(summary, "income")),
-        recurring_summary_row("credit_card", g(summary, "credit_card")),
+        recurring_summary_row(key, summary[key])
+        for key in ("expense", "income", "credit_card", "transfer")
+        if key in summary
     ]
 
 
@@ -779,8 +829,48 @@ def saved_report_details(report: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": g(report, "id"),
         "name": g(report, "name"),
-        "group_by": [enum_value(item) for item in g(report, "group_by", [])],
+        "group_by": [enum_value(item) for item in g(report, "group_by") or []],
         "timeframe": enum_value(g(report, "timeframe")),
+    }
+
+
+def paydown_plan_details(plan: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "method": plan["method"],
+        "additional_monthly_payment": plan["additional_monthly_payment"],
+        "additional_one_time_payment": plan["additional_one_time_payment"],
+        "debt_free_date": plan["debt_free_date"],
+        "baseline_debt_free_date": plan["baseline_debt_free_date"],
+        "current_principal": plan["current_principal"],
+        "projected_total": plan["projected_total"],
+        "projected_interest": plan["projected_interest"],
+        "interest_saved": plan["interest_saved"],
+        "accounts": [
+            {
+                key: account[key]
+                for key in (
+                    "id",
+                    "name",
+                    "balance",
+                    "is_projected",
+                    "missing_details",
+                    "debt_free_date",
+                    "exclude_from_debt_paydown",
+                    "skip_paydown_budget",
+                )
+            }
+            for account in plan["accounts"]
+        ],
+    }
+
+
+def paydown_row(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": path(row, "account", "id"),
+        "account": display_name(g(row, "account")),
+        "planned": format_money(path(row, "amount", "planned_amount")),
+        "actual": format_money(path(row, "amount", "actual_amount")),
+        "remaining": format_money(path(row, "amount", "remaining_amount")),
     }
 
 
@@ -795,6 +885,7 @@ def budget_details(budget: dict[str, Any]) -> dict[str, Any]:
             "groups": len(g(budget, "groups", [])),
             "categories": len(g(budget, "categories", [])),
         },
+        "paydown": [paydown_row(row) for row in g(budget, "paydown", [])],
         "totals": [budget_total_row(item) for item in g(budget, "totals_by_month", [])],
         "groups": [budget_group_row(item) for item in g(budget, "groups", [])],
         "categories": [budget_category_row(item) for item in g(budget, "categories", [])],
@@ -815,7 +906,8 @@ def budget_settings_details(settings: dict[str, Any]) -> dict[str, Any]:
 
 def budget_month_row(budget: dict[str, Any]) -> dict[str, Any]:
     totals = g(budget, "totals_by_month", [])
-    return budget_total_row(totals[0]) if totals else {"month": g(budget, "start_month")}
+    row = budget_total_row(totals[0]) if totals else {"month": g(budget, "start_month")}
+    return {**row, "paydown_accounts": len(g(budget, "paydown", []))}
 
 
 def budget_total_row(total: dict[str, Any]) -> dict[str, Any]:
@@ -936,6 +1028,19 @@ SUMMARY_FUNCTIONS: dict[str, SummaryFn] = {
     "auth_create_session": lambda session: session,
     "auth_save_session": success_result("saved"),
     "auth_load_session": lambda session: session,
+    "accounts_list_account_groups": rows(dict),
+    "accounts_get_account_group_history": rows(
+        lambda p: {
+            "date": p["date"],
+            "group_id": p["group_id"],
+            "balance": format_money(p["balance"]),
+        }
+    ),
+    "accounts_create_account_group": details(dict),
+    "accounts_rename_account_group": details(dict),
+    "accounts_delete_account_group": delete_result("group_id"),
+    "accounts_move_account_to_group": rows(dict),
+    "accounts_reorder_account_groups": rows(dict),
     "accounts_list_accounts": rows(account_row),
     "accounts_get_account": details(account_details),
     "accounts_get_net_worth_performance": rows(
@@ -1002,13 +1107,24 @@ SUMMARY_FUNCTIONS: dict[str, SummaryFn] = {
     "household_get_household_preferences": details(preferences_details),
     "household_update_current_user": details(user_details),
     "household_update_household_preferences": details(preferences_details),
+    "recurring_legacy_list_recurring_streams": rows(recurring_stream_row),
+    "recurring_legacy_get_recurring_stream": details(recurring_stream_details),
+    "recurring_legacy_list_recurring_occurrences": rows(recurring_occurrence_row),
+    "recurring_legacy_get_recurring_summary": details(recurring_summary_rows),
+    "recurring_legacy_create_recurring_stream": details(recurring_stream_details),
+    "recurring_legacy_update_recurring_stream": details(recurring_stream_details),
+    "recurring_legacy_remove_recurring_stream": delete_result("recurring_id"),
     "recurring_list_recurring_streams": rows(recurring_stream_row),
     "recurring_get_recurring_stream": details(recurring_stream_details),
     "recurring_list_recurring_occurrences": rows(recurring_occurrence_row),
     "recurring_get_recurring_summary": details(recurring_summary_rows),
     "recurring_create_recurring_stream": details(recurring_stream_details),
     "recurring_update_recurring_stream": details(recurring_stream_details),
-    "recurring_remove_recurring_stream": delete_result("recurring_id"),
+    "recurring_remove_recurring_stream": key_result("removed"),
+    "recurring_list_recurring_transactions": rows(transaction_row),
+    "recurring_confirm_recurring_stream": key_result("confirmed"),
+    "recurring_skip_recurring_occurrence": key_result("skipped"),
+    "recurring_unskip_recurring_occurrence": key_result("unskipped"),
     "investments_list_investment_accounts": rows(investment_account_row),
     "investments_list_holdings": rows(holding_row),
     "investments_get_holding": details(holding_details),
@@ -1025,6 +1141,8 @@ SUMMARY_FUNCTIONS: dict[str, SummaryFn] = {
     "reports_create_saved_report": details(saved_report_details),
     "reports_update_saved_report": details(saved_report_details),
     "reports_delete_saved_report": delete_result("report_id"),
+    "goals_get_debt_paydown_plan": details(paydown_plan_details),
+    "goals_save_debt_paydown_plan_to_budget": key_result("saved"),
     "goals_list_goals": rows(goal_row),
     "goals_get_goal": details(goal_with_links),
     "goals_create_goal": details(goal_details),
@@ -1042,6 +1160,7 @@ SUMMARY_FUNCTIONS: dict[str, SummaryFn] = {
     "goals_delete_goal_event": delete_result("event_id"),
     "goals_get_goal_budget_amounts": rows(goal_budget_row),
     "goals_set_goal_budget_amount": details(goal_budget_row),
+    "budget_set_debt_paydown_budget_amount": key_result("updated"),
     "budget_get_budget": details(budget_details),
     "budget_list_budget_months": rows(budget_month_row),
     "budget_get_budget_settings": details(budget_settings_details),
@@ -1070,24 +1189,19 @@ SUMMARY_FUNCTIONS: dict[str, SummaryFn] = {
     "budget_reset_budget": details(budget_details),
     "budget_clear_budget": details(budget_details),
     "transactions_list_transactions": nested_rows("transactions", transaction_row),
+    "transactions_get_transaction_history": rows(transaction_change_row),
     "transactions_get_transaction": details(transaction_details),
     "transactions_create_transaction": details(transaction_details),
     "transactions_update_transaction": details(transaction_details),
     "transactions_delete_transaction": delete_result("transaction_id"),
     "transactions_get_transaction_splits": details(
-        lambda details_: {
-            "splits": [transaction_row(item) for item in g(details_, "splits", [])]
-        }
+        lambda details_: {"splits": [transaction_row(item) for item in g(details_, "splits", [])]}
     ),
     "transactions_update_transaction_splits": details(
-        lambda details_: {
-            "splits": [transaction_row(item) for item in g(details_, "splits", [])]
-        }
+        lambda details_: {"splits": [transaction_row(item) for item in g(details_, "splits", [])]}
     ),
     "transactions_unsplit_transaction": details(
-        lambda details_: {
-            "splits": [transaction_row(item) for item in g(details_, "splits", [])]
-        }
+        lambda details_: {"splits": [transaction_row(item) for item in g(details_, "splits", [])]}
     ),
     "transactions_list_transaction_attachments": rows(attachment_row),
     "transactions_get_transaction_attachment": details(attachment_details),
@@ -1110,17 +1224,13 @@ SUMMARY_FUNCTIONS: dict[str, SummaryFn] = {
     "receipts_get_receipt_settings": details(
         lambda settings: {
             "auto_categorize": format_bool(g(settings, "auto_categorize")),
-            "update_transaction_notes": format_bool(
-                g(settings, "update_transaction_notes")
-            ),
+            "update_transaction_notes": format_bool(g(settings, "update_transaction_notes")),
         }
     ),
     "receipts_update_receipt_settings": details(
         lambda settings: {
             "auto_categorize": format_bool(g(settings, "auto_categorize")),
-            "update_transaction_notes": format_bool(
-                g(settings, "update_transaction_notes")
-            ),
+            "update_transaction_notes": format_bool(g(settings, "update_transaction_notes")),
         }
     ),
 }

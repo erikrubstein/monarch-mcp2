@@ -30,11 +30,11 @@ functions:
 
 ## Installation
 
-This package depends on `monarch-api2` version `0.1.0`, installed directly from
+This package depends on `monarch-api2` version `0.3.0`, installed directly from
 GitHub:
 
 ```toml
-monarch-api2 @ git+https://github.com/erikrubstein/monarch-api2.git@v0.1.0
+monarch-api2 @ git+https://github.com/erikrubstein/monarch-api2.git@v0.3.0
 ```
 
 Install the MCP server from GitHub:
@@ -179,8 +179,11 @@ Tool names mirror `monarch-api2` function names:
 ```text
 auth_create_session
 accounts_list_accounts
+accounts_list_account_groups
+accounts_get_account_group_history
 transactions_list_transactions
 transactions_get_transaction
+transactions_get_transaction_history
 receipts_list_receipts
 cashflow_get_cashflow_summary
 reports_get_report_data
@@ -189,16 +192,72 @@ tags_list_tags
 household_get_current_user
 categories_list_categories
 recurring_list_recurring_streams
+recurring_list_recurring_transactions
+recurring_legacy_list_recurring_streams
 investments_get_portfolio
 goals_list_goals
+goals_get_debt_paydown_plan
 budget_get_budget
 ```
 
-The full server currently exposes 125 tools across all implemented API groups.
+The full server currently exposes 147 tools across all implemented API groups.
 Use an MCP client or MCP Inspector to browse the complete tool list and schemas.
 
 `receipts_list_receipts` returns uploaded and emailed receipts by default. Its
 optional `filters.source` value can be `upload` or `email`.
+
+## Changes in 0.3.0
+
+**Recurring:** The original `recurring_*` tool names now use Recurring 2.0.
+For the older merchant-based workflow, use `recurring_legacy_*` with the
+original arguments. Do not mix stream IDs or assume automatic migration.
+`transaction.recurring_id` identifies the 2.0 stream;
+`transaction.merchant.recurring_id` belongs to legacy Recurring.
+
+- `recurring_list_recurring_transactions` returns actual linked transactions.
+  Occurrences include forecasts and skips. Use the original `scheduled_date`
+  and `recurring_id` for skip and unskip, not the posted date.
+- Use `needs_review` and `recurring_ids` on stream and occurrence lists only.
+  Summaries support status, owner and other shared filters and include transfers.
+- Creating a stream takes a signed amount (negative for expenses), `next_date`,
+  and either a frequency or a custom cadence. Optional `transaction_ids` link
+  existing payments. Changing frequency may return a new stream ID.
+
+**Transactions and reports:** `transactions_list_transactions`,
+`reports_get_report_data` and `reports_create_saved_report` share the same
+filters. Include or exclude accounts, categories, category groups, merchants,
+goals and owners. Control joint ownership with `include_jointly_owned`.
+Tag matching supports `any`, `all`, `not_any` and `not_all`.
+`imported_from_csv` replaces `imported_from_mint`, which remains an alias.
+
+```json
+{
+  "filters": {
+    "exclude_account_ids": ["ACCOUNT_ID"],
+    "tag_ids": ["TAG_ID"],
+    "tag_match": "not_any",
+    "is_pending": false
+  }
+}
+```
+
+**Accounts:** `accounts_update_account` accepts notes (empty string to clear),
+APR and interest rates as percentages, minimum and planned payments, and
+separate debt projection and budgeting switches. Custom groups support
+listing, history, creation, renaming, deletion, moving accounts and reordering.
+Pass `group_id: null` to `accounts_move_account_to_group` to ungroup an account.
+
+**Debt paydown:** Use `goals_get_debt_paydown_plan` to preview a planned,
+avalanche, or snowball scenario. `debt` is no longer a savings goal type.
+`goals_save_debt_paydown_plan_to_budget` recalculates from current data and
+writes to the budget. It includes all projected accounts by default. Passing
+`account_ids` excludes all other projected accounts. No payments are sent.
+Use `budget_set_debt_paydown_budget_amount` for one monthly contribution.
+
+On transaction creation or update, `linked_to_paydown_budget` controls
+whether a payment on a liability counts toward the budget. It is independent
+of savings goal links. If linking fails after creation, check the returned
+transaction ID before retrying.
 
 ## Output
 

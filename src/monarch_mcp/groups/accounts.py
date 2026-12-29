@@ -5,24 +5,33 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from monarch_api import (
     AccountFilter,
+    create_account_group as api_create_account_group,
     create_manual_account as api_create_manual_account,
     delete_account as api_delete_account,
+    delete_account_group as api_delete_account_group,
     get_account as api_get_account,
+    get_account_group_history as api_get_account_group_history,
     get_account_history as api_get_account_history,
     get_historical_balances as api_get_historical_balances,
     get_net_worth_breakdown as api_get_net_worth_breakdown,
     get_net_worth_performance as api_get_net_worth_performance,
+    list_account_groups as api_list_account_groups,
     list_accounts as api_list_accounts,
+    move_account_to_group as api_move_account_to_group,
+    rename_account_group as api_rename_account_group,
+    reorder_account_groups as api_reorder_account_groups,
     update_account as api_update_account,
 )
 
+from monarch_mcp.schemas import AccountFilterInput
 from monarch_mcp.serialization import to_jsonable
 from monarch_mcp.session import require_session
-from monarch_mcp.schemas import AccountFilterInput
 from monarch_mcp.tool_metadata import register_api_tool
 
 
-def account_filter_from_dict(filters: dict[str, Any] | None) -> AccountFilter | None:
+def account_filter_from_dict(
+    filters: AccountFilterInput | dict[str, Any] | None,
+) -> AccountFilter | None:
     if filters is None:
         return None
     if isinstance(filters, AccountFilterInput):
@@ -144,6 +153,13 @@ def update_account(
     hide_transactions_from_reports: bool | None = None,
     owner_user_id: str | None = None,
     deactivated_at: str | None = None,
+    notes: str | None = None,
+    apr: float | None = None,
+    interest_rate: float | None = None,
+    minimum_payment: float | None = None,
+    planned_payment: float | None = None,
+    exclude_from_debt_paydown: bool | None = None,
+    skip_paydown_budget: bool | None = None,
     session_path: str | None = None,
 ) -> Any:
     return to_jsonable(
@@ -159,6 +175,13 @@ def update_account(
             hide_transactions_from_reports=hide_transactions_from_reports,
             owner_user_id=owner_user_id,
             deactivated_at=deactivated_at,
+            notes=notes,
+            apr=apr,
+            interest_rate=interest_rate,
+            minimum_payment=minimum_payment,
+            planned_payment=planned_payment,
+            exclude_from_debt_paydown=exclude_from_debt_paydown,
+            skip_paydown_budget=skip_paydown_budget,
         )
     )
 
@@ -167,7 +190,67 @@ def delete_account(account_id: str, *, session_path: str | None = None) -> Any:
     return to_jsonable(api_delete_account(require_session(session_path), account_id))
 
 
+def list_account_groups(*, session_path: str | None = None) -> Any:
+    return to_jsonable(api_list_account_groups(require_session(session_path)))
+
+
+def get_account_group_history(
+    start_date: str,
+    timeframe: str = "month",
+    *,
+    group_id: str | None = None,
+    filters: AccountFilterInput | None = None,
+    session_path: str | None = None,
+) -> Any:
+    return to_jsonable(
+        api_get_account_group_history(
+            require_session(session_path),
+            start_date,
+            timeframe,
+            group_id=group_id,
+            filters=account_filter_from_dict(filters),
+        )
+    )
+
+
+def create_account_group(name: str, *, session_path: str | None = None) -> Any:
+    return to_jsonable(api_create_account_group(require_session(session_path), name))
+
+
+def rename_account_group(group_id: str, name: str, *, session_path: str | None = None) -> Any:
+    return to_jsonable(api_rename_account_group(require_session(session_path), group_id, name))
+
+
+def delete_account_group(group_id: str, *, session_path: str | None = None) -> bool:
+    return api_delete_account_group(require_session(session_path), group_id)
+
+
+def move_account_to_group(
+    account_id: str,
+    group_id: str | None,
+    *,
+    position: int | None = None,
+    session_path: str | None = None,
+) -> Any:
+    return to_jsonable(
+        api_move_account_to_group(
+            require_session(session_path), account_id, group_id, position=position
+        )
+    )
+
+
+def reorder_account_groups(group_ids: list[str], *, session_path: str | None = None) -> Any:
+    return to_jsonable(api_reorder_account_groups(require_session(session_path), group_ids))
+
+
 def register(mcp: FastMCP) -> None:
+    register_api_tool(mcp, "accounts", "list_account_groups", list_account_groups)
+    register_api_tool(mcp, "accounts", "get_account_group_history", get_account_group_history)
+    register_api_tool(mcp, "accounts", "create_account_group", create_account_group)
+    register_api_tool(mcp, "accounts", "rename_account_group", rename_account_group)
+    register_api_tool(mcp, "accounts", "delete_account_group", delete_account_group)
+    register_api_tool(mcp, "accounts", "move_account_to_group", move_account_to_group)
+    register_api_tool(mcp, "accounts", "reorder_account_groups", reorder_account_groups)
     register_api_tool(mcp, "accounts", "list_accounts", list_accounts)
     register_api_tool(mcp, "accounts", "get_account", get_account)
     register_api_tool(

@@ -4,7 +4,6 @@ from typing import Literal, TypeAlias
 
 from pydantic import BaseModel, ConfigDict
 
-
 CategoryTypeValue: TypeAlias = Literal["expense", "income", "transfer"]
 CashflowIntervalValue: TypeAlias = Literal["month", "quarter", "year"]
 CashflowDirectionValue: TypeAlias = Literal["income", "expenses"]
@@ -32,7 +31,26 @@ ReceiptStatusValue: TypeAlias = Literal[
     "pending_matches",
 ]
 ReceiptSourceValue: TypeAlias = Literal["upload", "email"]
+TagMatchValue: TypeAlias = Literal["any", "all", "not_any", "not_all"]
+PaydownMethodValue: TypeAlias = Literal["planned", "avalanche", "snowball"]
+CadenceUnitValue: TypeAlias = Literal["week", "month"]
+RecurringStatusValue: TypeAlias = Literal[
+    "upcoming", "paid", "overdue", "possibly_inactive", "ended"
+]
 RecurringFrequencyValue: TypeAlias = Literal[
+    "weekly",
+    "biweekly",
+    "semimonthly",
+    "four_weekly",
+    "monthly",
+    "bimonthly",
+    "quarterly",
+    "four_month",
+    "semiyearly",
+    "yearly",
+    "custom",
+]
+LegacyRecurringFrequencyValue: TypeAlias = Literal[
     "weekly",
     "every_two_weeks",
     "twice_a_month",
@@ -63,7 +81,6 @@ BudgetRolloverTypeValue: TypeAlias = Literal["monthly", "non_monthly", "one_time
 GoalTypeValue: TypeAlias = Literal[
     "custom",
     "savings",
-    "debt",
     "asset",
     "emergency_fund",
     "home",
@@ -147,16 +164,42 @@ class TransactionFilterInput(MonarchInput):
     synced_from_institution: bool | None = None
     imported_from_mint: bool | None = None
     transaction_visibility: TransactionVisibilityValue | None = None
+    exclude_account_ids: list[str] | None = None
+    exclude_category_ids: list[str] | None = None
+    exclude_category_group_ids: list[str] | None = None
+    exclude_merchant_ids: list[str] | None = None
+    exclude_goal_ids: list[str] | None = None
+    owner_user_ids: list[str] | None = None
+    exclude_owner_user_ids: list[str] | None = None
+    include_jointly_owned: bool | None = None
+    tag_match: TagMatchValue | None = None
+    imported_from_csv: bool | None = None
 
 
-class RecurringFilterInput(MonarchInput):
+class LegacyRecurringFilterInput(MonarchInput):
     account_ids: list[str] | None = None
     category_ids: list[str] | None = None
     merchant_ids: list[str] | None = None
     recurring_ids: list[str] | None = None
-    frequencies: list[RecurringFrequencyValue] | None = None
+    frequencies: list[LegacyRecurringFrequencyValue] | None = None
     recurring_types: list[RecurringTypeValue] | None = None
     is_completed: bool | None = None
+
+
+class RecurringSummaryFilterInput(MonarchInput):
+    account_ids: list[str] | None = None
+    category_ids: list[str] | None = None
+    merchant_ids: list[str] | None = None
+    frequencies: list[RecurringFrequencyValue] | None = None
+    recurring_types: list[RecurringTypeValue] | None = None
+    statuses: list[RecurringStatusValue] | None = None
+    owner_user_ids: list[str] | None = None
+    include_jointly_owned: bool | None = None
+
+
+class RecurringFilterInput(RecurringSummaryFilterInput):
+    recurring_ids: list[str] | None = None
+    needs_review: bool | None = None
 
 
 class ReceiptFilterInput(MonarchInput):

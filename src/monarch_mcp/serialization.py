@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import fields, is_dataclass
@@ -8,8 +9,20 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
+from monarch_api import (
+    BudgetCategoryRow,
+    BudgetFlexRow,
+    BudgetGroupRow,
+    BudgetPaydownRow,
+    DebtPaydownAccount,
+    DebtPaydownPlan,
+    RecurringOccurrence,
+    RecurringStream,
+    ReportGroupValue,
+    Transaction,
+)
 
 JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
 _include_raw: ContextVar[bool] = ContextVar("include_raw", default=False)
@@ -22,6 +35,22 @@ def raw_output(enabled: bool) -> Iterator[None]:
         yield
     finally:
         _include_raw.reset(token)
+
+
+# Dataclass fields alone omit these public properties. Avoid evaluating
+# unrelated properties or exposing raw payloads through introspection.
+_COMPUTED_FIELDS = {
+    Transaction: ("imported_from_csv",),
+    RecurringStream: ("needs_review",),
+    ReportGroupValue: ("label",),
+    RecurringOccurrence: ("is_skipped", "is_completed", "is_late"),
+    DebtPaydownAccount: ("missing_details",),
+    DebtPaydownPlan: ("interest_saved",),
+    BudgetCategoryRow: ("amount",),
+    BudgetFlexRow: ("amount",),
+    BudgetGroupRow: ("amount",),
+    BudgetPaydownRow: ("amount",),
+}
 
 
 def to_jsonable(value: Any) -> JsonValue:
@@ -38,10 +67,12 @@ def to_jsonable(value: Any) -> JsonValue:
     if isinstance(value, Enum):
         return to_jsonable(value.value)
     if is_dataclass(value) and not isinstance(value, type):
+        names = [field.name for field in fields(value)]
+        names.extend(_COMPUTED_FIELDS.get(type(value), ()))
         return {
-            field.name: to_jsonable(getattr(value, field.name))
-            for field in fields(value)
-            if _include_raw.get() or field.name != "raw"
+            name: to_jsonable(getattr(value, name))
+            for name in names
+            if _include_raw.get() or name != "raw"
         }
     if isinstance(value, dict):
         return {

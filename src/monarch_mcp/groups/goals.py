@@ -9,12 +9,14 @@ from monarch_api import (
     create_goal as api_create_goal,
     delete_goal as api_delete_goal,
     delete_goal_event as api_delete_goal_event,
+    get_debt_paydown_plan as api_get_debt_paydown_plan,
     get_goal as api_get_goal,
     get_goal_budget_amounts as api_get_goal_budget_amounts,
     link_goal_account_balance as api_link_goal_account_balance,
     list_goal_events as api_list_goal_events,
     list_goals as api_list_goals,
     restore_goal as api_restore_goal,
+    save_debt_paydown_plan_to_budget as api_save_debt_paydown_plan_to_budget,
     set_goal_budget_amount as api_set_goal_budget_amount,
     unlink_goal_account as api_unlink_goal_account,
     update_goal as api_update_goal,
@@ -23,9 +25,9 @@ from monarch_api import (
     withdraw_from_goal as api_withdraw_from_goal,
 )
 
+from monarch_mcp.schemas import GoalStatusValue, GoalTypeValue, PaydownMethodValue
 from monarch_mcp.serialization import to_jsonable
 from monarch_mcp.session import require_session
-from monarch_mcp.schemas import GoalStatusValue, GoalTypeValue
 from monarch_mcp.tool_metadata import register_api_tool
 
 
@@ -271,7 +273,46 @@ def set_goal_budget_amount(
     )
 
 
+def get_debt_paydown_plan(
+    *,
+    method: PaydownMethodValue = "planned",
+    additional_monthly_payment: float | None = None,
+    additional_one_time_payment: float | None = None,
+    session_path: str | None = None,
+) -> Any:
+    session = require_session(session_path)
+    plan = api_get_debt_paydown_plan(
+        session,
+        method=method,
+        additional_monthly_payment=additional_monthly_payment,
+        additional_one_time_payment=additional_one_time_payment,
+    )
+    return to_jsonable(plan)
+
+
+def save_debt_paydown_plan_to_budget(
+    *,
+    method: PaydownMethodValue = "planned",
+    additional_monthly_payment: float | None = None,
+    additional_one_time_payment: float | None = None,
+    account_ids: list[str] | None = None,
+    session_path: str | None = None,
+) -> bool:
+    session = require_session(session_path)
+    plan = api_get_debt_paydown_plan(
+        session,
+        method=method,
+        additional_monthly_payment=additional_monthly_payment,
+        additional_one_time_payment=additional_one_time_payment,
+    )
+    return api_save_debt_paydown_plan_to_budget(session, plan, account_ids=account_ids)
+
+
 def register(mcp: FastMCP) -> None:
+    register_api_tool(mcp, "goals", "get_debt_paydown_plan", get_debt_paydown_plan)
+    register_api_tool(
+        mcp, "goals", "save_debt_paydown_plan_to_budget", save_debt_paydown_plan_to_budget
+    )
     register_api_tool(mcp, "goals", "list_goals", list_goals)
     register_api_tool(mcp, "goals", "get_goal", get_goal)
     register_api_tool(mcp, "goals", "create_goal", create_goal)

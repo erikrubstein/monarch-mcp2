@@ -11,12 +11,13 @@ Never mark a transaction reviewed during AI preparation. Only mark a transaction
 
 Use the Monarch MCP server tools. Match the tool group to the user's request:
 
-- Transaction preparation or human review queues: use `transactions_*` plus `tags_*`.
+- Transaction preparation or human review queues: use `transactions_*` plus `tags_*`. Use `transactions_get_transaction_history` to investigate prior edits, not as proof of current review approval.
 - Cashflow summaries, trends, or breakdowns: use `cashflow_*`.
 - Report-style grouped spending/income analysis: use `reports_*`.
 - Budgets, budget months, budget category amounts, or rollover settings: use `budget_*`.
-- Recurring bills, subscriptions, income, or expected payment schedules: use `recurring_*`.
-- Accounts, balances, net worth, or account history: use `accounts_*`.
+- Recurring bills, subscriptions, income, or expected payment schedules: use Recurring 2.0 tools such as `recurring_list_recurring_transactions` with the transaction's `recurring_id`. Use `recurring_legacy_*` only for the original merchant-based system and `merchant.recurring_id`. Never mix IDs or treat a forecast as a posted payment.
+- Accounts, custom account groups, balances, net worth, or account history: use `accounts_*`.
+- Debt payoff scenarios: use `goals_get_debt_paydown_plan` for previews. Saving to the budget or changing `linked_to_paydown_budget` is a separate write, not part of transaction preparation.
 - Receipts, receipt matching, or receipt settings: use `receipts_*`.
 - Merchants, categories, tags, household, goals, or investments: use the matching group.
 
@@ -66,7 +67,7 @@ Create missing tags when needed. Preserve unrelated user tags.
 When the user asks to review or prepare transactions:
 
 1. Load memory.
-2. Find unreviewed transactions, usually with `filters.needs_review=true`.
+2. Find unreviewed transactions, usually with `filters.needs_review=true`. Use `tag_ids` and `tag_match` to narrow a queue (`not_any` excludes every listed tag). Respect requested account, owner and joint-ownership filters.
 3. Inspect enough context to decide safely. Use `output_mode="full"` when summary output lacks needed fields.
 4. Apply high-confidence updates to merchant, category, tags, notes, or other editable fields.
 5. Add `AI Prepared` when updated or confidently left unchanged for human review.
